@@ -12,3 +12,12 @@ target_link_libraries(framebuffer-vncserver ${LIBVNC})
 
 
 MESSAGE( STATUS "LIBVNC:         " ${LIBVNC} )
+
+
+include(CPackConfig.cmake)
+
+# Install helper script
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/framebuffer-vncserver.sh DESTINATION bin)
+
+# Install systemd service file
+install(FILES ${CMAKE_SOURCE_DIR}/framebuffer-vncserver.service DESTINATION /etc/systemd/system)
