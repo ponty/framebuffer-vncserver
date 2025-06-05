@@ -23,13 +23,10 @@
 #include "logging.h"
 
 
-static int mousefd = -1;
-
-static int xmin, xmax;
-static int ymin, ymax;
-static int rotate;
-static int trkg_id = -1;
-static bool is_wheel_hires = false;
+#define CHECK_BIT(var,pos) ((var) & (1<<(pos)))
+#define MAP(x) { #x,x }
+#define WHEEL_UP 3
+#define WHEEL_DOWN 4
 
 #ifndef input_event_sec
 #define input_event_sec time.tv_sec
@@ -42,10 +39,26 @@ typedef struct
     const int value;
 } map_t;
 
-#define CHECK_BIT(var,pos) ((var) & (1<<(pos)))
-#define MAP(x) { #x,x }
-#define WHEEL_UP 3
-#define WHEEL_DOWN 4
+static int mousefd = -1;
+
+static int xmin, xmax;
+static int ymin, ymax;
+static int rotate;
+static int trkg_id = -1;
+static bool is_wheel_hires = false;
+static bool is_relative_coords = false;
+static const map_t mouseButtonMap[] = {
+    MAP(BTN_LEFT),
+    MAP(BTN_MIDDLE),
+    MAP(BTN_RIGHT),
+};
+static const int buttonsNumber = sizeof(mouseButtonMap) / sizeof(mouseButtonMap[0]);
+static int last_buttonMask;
+
+// last_x and last_y should be initialized with the cursor coordinates at the moment of the server start-up.
+static int last_x = 0;
+static int last_y = 0;
+static int wheel_tick;
 
 int init_mouse(const char *touch_device, int vnc_rotate)
 {
@@ -59,13 +72,13 @@ int init_mouse(const char *touch_device, int vnc_rotate)
     if ((mousefd = open(touch_device, O_RDWR)) == -1)
     {
         error_print("cannot open mouse device %s\n", touch_device);
-        return 0;
+        return 1;
     }
 
 	//REL_WHEEL_HI_RES
 	if (ioctl(mousefd, EVIOCGBIT(EV_REL, sizeof(evtype_bitmask)), evtype_bitmask) < 0) {
 		error_print("%s  can't get evdev features: %s",touch_device, strerror(errno));
-		return 0;
+		return 2;
 	}
 
 #ifdef REL_WHEEL_HI_RES
@@ -82,21 +95,42 @@ int init_mouse(const char *touch_device, int vnc_rotate)
     if (ioctl(mousefd, EVIOCGABS(ABS_X), &info))
     {
         error_print("cannot get ABS_X info, %s\n", strerror(errno));
-        return 0;
+        return 3;
     }
     xmin = info.minimum;
     xmax = info.maximum;
     if (ioctl(mousefd, EVIOCGABS(ABS_Y), &info))
     {
         error_print("cannot get ABS_Y, %s\n", strerror(errno));
-        return 0;
+        return 3;
     }
     ymin = info.minimum;
     ymax = info.maximum;
     rotate = vnc_rotate;
 
     info_print("  x:(%d %d)  y:(%d %d) \n", xmin, xmax, ymin, ymax);
-    return 1;
+    return 0;
+}
+
+int init_mouse_rel(int fb_xres, int fb_yres, const char *touch_device, int vnc_rotate)
+{
+    xmin = 0;
+    xmax = fb_xres;
+    ymin = 0;
+    ymax = fb_yres;
+
+    rotate = vnc_rotate;
+
+    is_relative_coords = true;
+    info_print("  x:(%d %d)  y:(%d %d) \n", xmin, xmax, ymin, ymax);
+
+    return 0;
+}
+
+int init_mouse_pos(int first_x, int first_y)
+{
+    last_x = first_x;
+    last_y = first_y;
 }
 
 void cleanup_mouse()
@@ -117,17 +151,6 @@ void injectMouseEvent(struct fb_var_screeninfo *scrinfo, int buttonMask, int x, 
     by a press and release of button 4, and each step downwards is represented by
     a press and release of button 5.
       From: http://www.vislab.usyd.edu.au/blogs/index.php/2009/05/22/an-headerless-indexed-protocol-for-input-1?blog=61 */
-    
-    static map_t mouseButtonMap[] = {
-        MAP(BTN_LEFT),
-        MAP(BTN_MIDDLE),
-        MAP(BTN_RIGHT),
-    };
-    static int buttonsNumber = sizeof(mouseButtonMap) / sizeof(mouseButtonMap[0]);
-    static int last_buttonMask;
-    static int last_x;
-    static int last_y;
-    static int wheel_tick;
 	int last_wheel_tick = 0;
     
     
@@ -238,9 +261,18 @@ void injectMouseEvent(struct fb_var_screeninfo *scrinfo, int buttonMask, int x, 
         gettimeofday(&time, 0);
         ev.input_event_sec = time.tv_sec;
         ev.input_event_usec = time.tv_usec;
-        ev.type = EV_ABS;
-        ev.code = ABS_X;
-        ev.value = x;
+
+        if(is_relative_coords)
+        {
+            ev.type = EV_REL;
+            ev.code = REL_X;
+            ev.value = dx;
+        } else
+        {
+            ev.type = EV_ABS;
+            ev.code = ABS_X;
+            ev.value = x;
+        }
         if (write(mousefd, &ev, sizeof(ev)) < 0)
         {
             error_print("write event failed, %s\n", strerror(errno));
@@ -254,9 +286,17 @@ void injectMouseEvent(struct fb_var_screeninfo *scrinfo, int buttonMask, int x, 
         gettimeofday(&time, 0);
         ev.input_event_sec = time.tv_sec;
         ev.input_event_usec = time.tv_usec;
-        ev.type = EV_ABS;
-        ev.code = ABS_Y;
-        ev.value = y;
+        if(is_relative_coords)
+        {
+            ev.type = EV_REL;
+            ev.code = REL_Y;
+            ev.value = dy;
+        } else
+        {
+            ev.type = EV_ABS;
+            ev.code = ABS_Y;
+            ev.value = y;
+        }
         if (write(mousefd, &ev, sizeof(ev)) < 0)
         {
             error_print("write event failed, %s\n", strerror(errno));
