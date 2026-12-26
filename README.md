@@ -79,38 +79,42 @@ Linux Virtual Frame Buffer kernel object (vfb.ko) is used for this test.
 https://cateee.net/lkddb/web-lkddb/FB_VIRTUAL.html
 
 Local computer:
-	
-	# install
-	sudo apt install vagrant virtualbox xtightvncviewer
-	
-	# after framebuffer-vncserver start
-	vncviewer localhost
 
-	vagrant up
-	vagrant ssh
+```shell
+# install
+sudo apt install vagrant virtualbox xtightvncviewer
+
+# after framebuffer-vncserver start
+vncviewer localhost
+
+vagrant up
+vagrant ssh
+```
 
 Inside vagrant box:
 
-	sudo su
-	cd /home/vagrant/build/
+```shell
+sudo su
+cd /home/vagrant/build/
 
-	# build framebuffer-vncserver
-	make
+# build framebuffer-vncserver
+make
 
-	# set resolution, color depth
-    fbset -g 640 480 640 480 16
+# set resolution, color depth
+fbset -g 640 480 640 480 16
 
-	# restart framebuffer-vncserver
-	killall framebuffer-vncserver;./framebuffer-vncserver -t /dev/input/ms -k /dev/input/kbd &
+# restart framebuffer-vncserver
+killall framebuffer-vncserver;./framebuffer-vncserver -t /dev/input/ms -k /dev/input/kbd &
 
-	# set test pattern or ..
-	fb-test
+# set test pattern or ..
+fb-test
 
-	# draw random rectangles or ..
-	rect
-	
-	# display a GUI or ...
-	qmlscene -platform linuxfb -plugin evdevmouse:/dev/input/ms:abs -plugin evdevkeyboard:/dev/input/kbd:grab=1
+# draw random rectangles or ..
+rect
+
+# display a GUI or ...
+qmlscene -platform linuxfb -plugin evdevmouse:/dev/input/ms:abs -plugin evdevkeyboard:/dev/input/kbd:grab=1
+```
 
 ### Automatic test 
 
